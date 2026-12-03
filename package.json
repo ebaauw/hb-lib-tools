@@ -24,19 +24,19 @@
     "upnp": "cli/upnp.js"
   },
   "engines": {
-    "node": "26.13.0||^26||^24||^22"
+    "node": "26.14.0||^26||^24||^22"
   },
   "dependencies": {
     "bonjour-service": "^1.4.4",
     "chalk": "^6.0.1",
-    "semver": "^7.8.5"
+    "semver": "^7.8.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/node": "^22.20.2",
+    "@types/node": "^26.6.11",
     "@types/semver": "^7.8.0",
-    "eslint-config-love": "^156.0.0",
-    "typescript-eslint": "^8.70.0"
+    "eslint-config-love": "^158.0.0",
+    "typescript-eslint": "^8.74.0"
   },
   "scripts": {
     "build": "rm -rf dist && tsc",
