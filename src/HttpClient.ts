@@ -147,9 +147,9 @@ export interface Options {
   timeout: integer,
   /** List of valid HTTP status codes.<br>
     * {@link HttpClient#request request()} will throw an {@link HttpError}
-    * in case the response constains no body and the status code is not in this list.
+    * in case the status code is not in this list.
     */
-  validStatusCodes: integer[],
+  validStatusCodes: integer[] | 'all',
   /** Parser for XML response body. */
   xmlParser?: (xml: string) => Promise<jsonMap>
 }
@@ -493,12 +493,11 @@ export class HttpClient extends EventEmitter<Events> {
 
     const a = await once(responseListener, 'response')
     if (a[0] == null || !isHttpResponse(a[0])) {
-      throw new Error('invalid response received')
+      this.#throwError('invalid response received', requestInfo)
     }
     // eslint-disable-next-line @typescript-eslint/prefer-destructuring -- no
     const response = a[0]
 
-    const errorMessages = []
     const { type, charset } = contentType(response.headers)
     if (response.rawBody !== undefined) {
       if (type.startsWith('text/') || type.endsWith('/json') || type.endsWith('/xml')) {
@@ -506,7 +505,7 @@ export class HttpClient extends EventEmitter<Events> {
           response.body = response.rawBody.toString(charset)
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
-          errorMessages.push(`response contains invalid text: ${message}`)
+          this.#throwError(`response contains invalid text: ${message}`, requestInfo, response)
         }
       }
       if (response.body !== undefined) {
@@ -518,14 +517,14 @@ export class HttpClient extends EventEmitter<Events> {
             }
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error)
-            errorMessages.push(`response contains invalid json: ${message}`)
+            this.#throwError(`response contains invalid json: ${message}`, requestInfo, response)
           }
         } else if (type.endsWith('/xml') && this.__options.xmlParser != null) {
           try {
             response.xmlBody = await this.__options.xmlParser(response.body)
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error)
-            errorMessages.push(`response contains invalid xml: ${message}`)
+            this.#throwError(`response contains invalid xml: ${message}`, requestInfo, response)
           }
         }
       }
@@ -533,25 +532,19 @@ export class HttpClient extends EventEmitter<Events> {
 
     this.emit('response', response)
 
-    if (
-      response.body == null && response.statusCode != null &&
-      !this.__options.validStatusCodes.includes(response.statusCode)
-    ) {
-      errorMessages.push(`http status ${response.statusCode} ${response.statusMessage}`)
-    }
-    if (errorMessages.length > 0) {
-      for (const errorMessage of errorMessages) {
-        /** Emitted in case of error.
-          * @event HttpClient#error
-          * @param {HttpClient.HttpError} error - The error.
-          */
-        this.emit('error', new HttpError(
-          errorMessage, requestInfo, response
-        ))
+    if (this.__options.validStatusCodes !== 'all') {
+      const { statusCode } = response
+      if (statusCode != null && !this.__options.validStatusCodes.includes(statusCode)) {
+        this.#throwError(`http status ${response.statusCode} ${response.statusMessage}`, requestInfo, response)
       }
     }
-
     return response
+  }
+
+  #throwError (message: string, request: HttpRequest, response?: HttpResponse): never {
+    const httpError = new HttpError(message, request, response)
+    this.emit('error', httpError)
+    throw httpError
   }
 
   #logError (error: HttpError): void {
@@ -559,46 +552,34 @@ export class HttpClient extends EventEmitter<Events> {
     if (request.id !== this.__errorRequestId) {
       // eslint-disable-next-line @typescript-eslint/prefer-destructuring -- no
       this.__errorRequestId = error.request.id
-      const body = request.jsonBody ?? request.body
-      if (request.action != null) {
-        this.log(
-          '%s: request %s: %s %s %s %j', this.name, request.id,
-          request.method, request.resource, request.action, request.xmlBody
-        )
-      } else if (body == null) {
-        this.log(
-          '%s: request %s: %s %s', this.name, request.id,
-          request.method, request.resource
-        )
-      } else {
-        this.log(
-          '%s: request %s: %s %s %j', this.name, request.id,
-          request.method, request.resource, body
-        )
-      }
+      this.#logRequest(request, true)
     }
     this.warn(
       '%s: request %d: %s', request.name, request.id, error
     )
   }
 
-  #logRequest (request: HttpRequest): void {
+  #logRequest (request: HttpRequest, force = false): void {
+    const debug = force ? this.log.bind(this) : this.debug.bind(this)
     const body = request.jsonBody ?? request.body
     if (request.action != null) {
-      this.debug(
+      debug(
         '%s: request %s: %s %s %s %j', this.name, request.id,
         request.method, request.resource, request.action, request.xmlBody
       )
     } else if (body == null) {
-      this.debug(
+      debug(
         '%s: request %s: %s %s', this.name, request.id,
         request.method, request.resource
       )
     } else {
-      this.debug(
+      debug(
         '%s: request %s: %s %s %j', this.name, request.id,
         request.method, request.resource, body
       )
+    }
+    if (force) {
+      return
     }
     if (body == null) {
       this.vdebug(
