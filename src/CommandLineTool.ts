@@ -151,6 +151,14 @@ export abstract class CommandLineTool implements Logger {
     return oldOptions
   }
 
+  /** Command-line tool main entry point. */
+  abstract main(): Promise<void>
+
+  /** Run the main entry point and handle errors. */
+  runMain(): void {
+    this.main().catch((error: unknown) => { this.error(error) })
+  }
+
   /** Do cleanup before exit. */
   async destroy (): Promise<void> { // eslint-disable-line @typescript-eslint/class-methods-use-this -- no
     // not applicable
