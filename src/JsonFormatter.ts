@@ -102,7 +102,7 @@ export interface Options {
 /** JSON formatter.
   *
   * Class to format (pretty-print) JavaScript types to formatted JSON strings.
-  * This class is the engine under the {@link JsonTool json} command-line tool.
+  * This class is the engine under the `json` command-line tool.
   */
 class JsonFormatter {
   private readonly options
